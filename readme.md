@@ -1,7 +1,6 @@
 # Windows 目录备注工具
 
-这个工具可以帮助你在 Windows 系统中为文件夹添加备注信息，这些备注会显示在文件资源管理器的鼠标悬停提示中。
-
+这个工具可以帮助你在 Windows 系统中为文件夹添加备注信息，这些备注会显示在文件资源管理器的"备注"列中。
 ## 功能特点
 
 - 为 Windows 文件夹添加自定义备注
@@ -26,7 +25,7 @@ remark.exe
 
 ## 工作原理
 
-1. 在指定文件夹中创建或修改 [desktop.ini](file://D:\Code\go\remark\build\测试\desktop.ini) 文件
+1. 在指定文件夹中创建或修改 [desktop.ini] 文件
 2. 添加 `[.ShellClassInfo]` 配置节和 `InfoTip` 属性
 3. 根据内容是否包含非 ASCII 字符自动选择编码方式：
    - 纯 ASCII 内容使用普通文本编码
