@@ -22,6 +22,17 @@ const (
 	FILE_ATTRIBUTE_SYSTEM = 0x4
 )
 
+// defaultFolderIcon 让文件夹变为"自定义文件夹"所使用的图标资源
+// 使用系统自带的 shell32.dll 中的文件夹图标（资源索引 3），
+// 所有 Windows 版本均存在，路径必须是绝对路径。
+func defaultFolderIcon() string {
+	sysRoot := os.Getenv("SystemRoot")
+	if sysRoot == "" {
+		sysRoot = `C:\Windows`
+	}
+	return filepath.Join(sysRoot, "System32", "shell32.dll")
+}
+
 // setFileAttributes 使用 Windows API 设置文件或目录的隐藏和系统属性
 func setFileAttributes(path string, add bool) error {
 	ptr, err := syscall.UTF16PtrFromString(path)
@@ -71,6 +82,27 @@ func addProtection(settingFilePath string) {
 	}
 }
 
+// setFolderSystemAttribute 仅为目录本身设置/清除"系统"属性（不带隐藏属性，避免文件夹被隐藏）
+func setFolderSystemAttribute(dirPath string, add bool) error {
+	ptr, err := syscall.UTF16PtrFromString(dirPath)
+	if err != nil {
+		return err
+	}
+
+	attrs, err := syscall.GetFileAttributes(ptr)
+	if err != nil {
+		return err
+	}
+
+	if add {
+		attrs |= FILE_ATTRIBUTE_SYSTEM
+	} else {
+		attrs &^= FILE_ATTRIBUTE_SYSTEM
+	}
+
+	return syscall.SetFileAttributes(ptr, attrs)
+}
+
 // getSettingFilePath 获取 desktop.ini 的完整路径
 func getSettingFilePath(dirPath string) string {
 	return filepath.Join(dirPath, "desktop.ini")
@@ -110,7 +142,11 @@ func addCommentToFolder(dirPath, comment string) error {
 	}
 
 	// 3. 构建 desktop.ini 内容
-	content := "[.ShellClassInfo]\r\nInfoTip=" + comment + "\r\n"
+	// 添加 IconResource 让文件夹变成"自定义文件夹"，
+	// 这样 InfoTip 才会作为资源管理器列表"备注"列的内容显示出来
+	content := "[.ShellClassInfo]\r\n" +
+		"IconResource=" + defaultFolderIcon() + ",3\r\n" +
+		"InfoTip=" + comment + "\r\n"
 
 	// 4. 检查内容是否包含非ASCII字符，如果是则使用UTF-16 LE编码
 	var contentBytes []byte
@@ -129,8 +165,15 @@ func addCommentToFolder(dirPath, comment string) error {
 		return fmt.Errorf("写入 %s 失败: %v", settingFilePath, err)
 	}
 
-	// 6. 设置文件属性
+	// 6. 设置 desktop.ini 文件属性
 	addProtection(settingFilePath)
+
+	// 7. 关键：必须给目标文件夹本身加上"系统"属性，
+	//    Windows 才会读取该文件夹下的 desktop.ini 来显示 InfoTip/备注
+	if err = setFolderSystemAttribute(dirPath, true); err != nil {
+		// API 失败则退回 attrib 命令
+		_ = runCommand("cmd", "/c", "attrib", "+s", dirPath)
+	}
 
 	fmt.Printf("备注添加成功~\n")
 	fmt.Printf("请按F5刷新资源管理器查看效果\n")
