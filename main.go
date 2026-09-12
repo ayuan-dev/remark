@@ -251,50 +251,119 @@ func getValidComment(prompt string, scanner *bufio.Scanner) (string, error) {
 	}
 }
 
-func main() {
+// printUsage 打印用法说明
+func printUsage() {
 	fmt.Println("=== Windows 目录备注设置 ===")
-	fmt.Printf("用法 1: %s <文件夹路径> \"备注内容\"\n", os.Args[0])
-	fmt.Printf("用法 2: %s (交互式输入)\n", os.Args[0])
+	fmt.Printf("  交互式输入:   %s\n", os.Args[0])
+	fmt.Printf("  直接指定:     %s <文件夹路径> \"备注内容\"\n", os.Args[0])
+	fmt.Printf("  注册右键菜单: %s install\n", os.Args[0])
+	fmt.Printf("  卸载右键菜单: %s uninstall\n", os.Args[0])
+}
+
+// validateDir 校验路径存在且为文件夹
+func validateDir(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("路径不存在: %s", path)
+		}
+		return fmt.Errorf("无法访问路径 '%s': %v", path, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("路径 '%s' 不是文件夹", path)
+	}
+	return nil
+}
+
+// exitWithPause 打印提示并等待用户按回车后退出。
+// 通过右键菜单启动时控制台窗口执行完会立刻关闭，必须等待按键才能看到结果。
+func exitWithPause(code int) {
+	fmt.Print("按 Enter 键退出...")
+	bufio.NewScanner(os.Stdin).Scan()
+	os.Exit(code)
+}
+
+func main() {
+	// 子命令：注册/卸载右键菜单、帮助
+	if len(os.Args) >= 2 {
+		switch os.Args[1] {
+		case "install":
+			if err := installMenu(); err != nil {
+				fmt.Printf("错误: %v\n", err)
+				exitWithPause(1)
+			}
+			exitWithPause(0)
+			return
+		case "uninstall":
+			if err := uninstallMenu(); err != nil {
+				fmt.Printf("错误: %v\n", err)
+				exitWithPause(1)
+			}
+			exitWithPause(0)
+			return
+		case "-h", "--help", "help":
+			printUsage()
+			return
+		}
+	}
 
 	var dirPath, comment string
 	var err error
 
-	// 解析命令行参数
-	if len(os.Args) == 3 {
-		dirPath = os.Args[1]
+	switch len(os.Args) {
+	case 3:
+		// 直接指定: remark.exe <文件夹路径> "备注内容"
+		dirPath = strings.Trim(os.Args[1], `"`)
 		comment = os.Args[2]
-		// 去除路径可能的引号
-		dirPath = strings.Trim(dirPath, `"`)
-	} else if len(os.Args) == 1 {
+	case 2:
+		// 右键菜单模式: remark.exe "%1"
+		// 路径已由菜单自动带入，用户只需输入备注，回车即生效
+		dirPath = strings.Trim(os.Args[1], `"`)
+		fmt.Println("=== Windows 目录备注设置 ===")
+		fmt.Printf("目标文件夹: %s\n", dirPath)
+		if err = validateDir(dirPath); err != nil {
+			fmt.Printf("错误: %v\n", err)
+			exitWithPause(1)
+			return
+		}
+		scanner := bufio.NewScanner(os.Stdin)
+		comment, err = getValidComment("请输入备注(回车确认): ", scanner)
+		if err != nil {
+			fmt.Printf("获取备注失败: %v\n", err)
+			exitWithPause(1)
+			return
+		}
+	case 1:
 		// 交互式模式
+		printUsage()
 		scanner := bufio.NewScanner(os.Stdin)
 
 		dirPath, err = getValidDirPath("请输入文件夹路径(或拖动文件夹到这里): ", scanner)
 		if err != nil {
 			fmt.Printf("获取路径失败: %v\n", err)
-			os.Exit(1)
+			exitWithPause(1)
+			return
 		}
 
 		comment, err = getValidComment("请输入文件夹备注: ", scanner)
 		if err != nil {
 			fmt.Printf("获取备注失败: %v\n", err)
-			os.Exit(1)
+			exitWithPause(1)
+			return
 		}
-	} else {
+	default:
 		fmt.Printf("错误: 参数数量不正确\n")
-		fmt.Printf("用法 1: %s <文件夹路径> \"备注内容\"\n", os.Args[0])
-		fmt.Printf("用法 2: %s\n", os.Args[0])
-		os.Exit(1)
+		printUsage()
+		exitWithPause(1)
+		return
 	}
 
 	// 执行添加备注
-	err = addCommentToFolder(dirPath, comment)
-	if err != nil {
+	if err = addCommentToFolder(dirPath, comment); err != nil {
 		fmt.Printf("错误: %v\n", err)
-		os.Exit(1)
+		exitWithPause(1)
+		return
 	}
 
-	// 等待用户按键退出
-	fmt.Print("按 Enter 键退出...")
-	bufio.NewScanner(os.Stdin).Scan()
+	exitWithPause(0)
 }
