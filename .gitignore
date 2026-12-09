@@ -2,3 +2,5 @@
 build/
 *.syso
 docs/
+desktop.ini
+.codebuddy/
